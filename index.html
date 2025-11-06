@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Simple Link List</title>
+  <style>
+    :root{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial;}
+    body{max-width:820px;margin:28px auto;padding:18px;background:#f7f7f8;border-radius:10px;position:relative;}
+    h1{margin:0 0 14px;font-size:22px}
+    #addContainer{display:none;background:#fff;padding:14px;border-radius:10px;margin-bottom:16px;box-shadow:0 2px 6px rgba(0,0,0,0.08)}
+    label{display:block;font-size:13px;margin-bottom:6px}
+    .field{margin-bottom:12px}
+    input[type=text]{width:100%;padding:8px;border:1px solid #ccc;border-radius:6px}
+    button{padding:8px 12px;border-radius:8px;border:none;background:#111;color:#fff;cursor:pointer}
+    #addToggle{position:absolute;top:14px;right:14px;border-radius:50%;width:38px;height:38px;font-size:20px;line-height:20px;display:flex;justify-content:center;align-items:center}
+    ul{padding-left:20px}
+    li{margin:8px 0;padding:8px;background:#fff;border-radius:8px;display:flex;justify-content:space-between;align-items:center}
+    .meta{font-size:13px;color:#666}
+    .actions button{margin-left:6px;background:#e0e0e0;color:#000;padding:6px 8px;border-radius:6px}
+    footer{margin-top:18px;font-size:13px;color:#555}
+    /* floating clear button bottom-right */
+    #clearFloat{position:fixed;right:18px;bottom:18px;padding:10px 12px;border-radius:8px;background:#b00;color:#fff;border:none;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,0.12)}
+  </style>
+</head>
+<body>
+  <h1>Make a list of links</h1>
+
+  <button id="addToggle" type="button">+</button>
+
+  <div id="addContainer">
+    <div class="field">
+      <label for="linkText">Link text</label>
+      <input id="linkText" type="text" required />
+    </div>
+    <div class="field">
+      <label for="linkUrl">URL</label>
+      <input id="linkUrl" type="text" required />
+    </div>
+    <div class="field">
+      <label for="description">Description (optional)</label>
+      <input id="description" type="text" />
+    </div>
+    <div style="display:flex;gap:8px">
+      <button id="addBtn" type="button">Add</button>
+      <button id="cancelAdd" type="button">Cancel</button>
+    </div>
+  </div>
+
+  <ul id="list"></ul>
+
+  <footer>Saved locally in your browser.</footer>
+
+  <button id="clearFloat" type="button">Clear list</button>
+
+  <script>
+    // Elements
+    const addToggle = document.getElementById('addToggle');
+    const addContainer = document.getElementById('addContainer');
+    const linkText = document.getElementById('linkText');
+    const linkUrl = document.getElementById('linkUrl');
+    const description = document.getElementById('description');
+    const addBtn = document.getElementById('addBtn');
+    const cancelAdd = document.getElementById('cancelAdd');
+    const listEl = document.getElementById('list');
+    const clearFloat = document.getElementById('clearFloat');
+    const storageKey = 'simpleLinkList_v1';
+
+    // Data
+    let items = JSON.parse(localStorage.getItem(storageKey) || '[]');
+
+    // Helpers
+    function normalizeUrl(url){
+      url = url.trim();
+      if(!url) return '';
+      if(!/^https?:\/\//i.test(url)) url = 'https://' + url;
+      return url;
+    }
+
+    function save(){
+      localStorage.setItem(storageKey, JSON.stringify(items));
+    }
+
+    // Render list
+    function render(){
+      listEl.innerHTML = '';
+      if(items.length === 0){
+        const li = document.createElement('li');
+        li.textContent = 'Your list is empty. Add something using the + button.';
+        listEl.appendChild(li);
+        return;
+      }
+
+      items.forEach((it, idx) => {
+        const li = document.createElement('li');
+        li.dataset.index = idx;
+
+        const left = document.createElement('div');
+        left.style.display = 'flex';
+        left.style.flexDirection = 'column';
+
+        const a = document.createElement('a');
+        a.href = it.url;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.textContent = it.text || it.url;
+        a.style.fontWeight = '600';
+        a.style.textDecoration = 'none';
+
+        const meta = document.createElement('div');
+        meta.className = 'meta';
+        meta.textContent = it.description || it.url;
+
+        left.appendChild(a);
+        left.appendChild(meta);
+
+        const actions = document.createElement('div');
+        actions.className = 'actions';
+
+        const editBtn = document.createElement('button');
+        editBtn.type = 'button';
+        editBtn.textContent = 'Edit';
+        editBtn.addEventListener('click', () => startEdit(Number(li.dataset.index)));
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.textContent = 'Delete';
+        delBtn.addEventListener('click', () => {
+          const index = Number(li.dataset.index);
+          if(Number.isFinite(index) && confirm('Delete this item?')){
+            items.splice(index,1);
+            save();
+            render();
+          }
+        });
+
+        actions.appendChild(editBtn);
+        actions.appendChild(delBtn);
+
+        li.appendChild(left);
+        li.appendChild(actions);
+        listEl.appendChild(li);
+      });
+    }
+
+    function startEdit(index){
+      const it = items[index];
+      if(!it) return;
+      linkText.value = it.text;
+      linkUrl.value = it.url;
+      description.value = it.description || '';
+      addBtn.textContent = 'Save changes';
+      addBtn.dataset.editIndex = String(index);
+      addContainer.style.display = 'block';
+      linkText.focus();
+    }
+
+    // Add / Save
+    addBtn.addEventListener('click', () => {
+      const text = linkText.value.trim();
+      const rawUrl = linkUrl.value.trim();
+      const desc = description.value.trim();
+      if(!text || !rawUrl){
+        alert('Link text and URL required');
+        return;
+      }
+      const url = normalizeUrl(rawUrl);
+      const entry = { text, url, description: desc };
+      const editIndex = addBtn.dataset.editIndex;
+      if(editIndex != null){
+        items[Number(editIndex)] = entry;
+        delete addBtn.dataset.editIndex;
+        addBtn.textContent = 'Add';
+      } else {
+        items.push(entry);
+      }
+      save();
+      render();
+      linkText.value = linkUrl.value = description.value = '';
+      addContainer.style.display = 'none';
+    });
+
+    // Cancel
+    cancelAdd.addEventListener('click', () => {
+      linkText.value = linkUrl.value = description.value = '';
+      delete addBtn.dataset.editIndex;
+      addBtn.textContent = 'Add';
+      addContainer.style.display = 'none';
+    });
+
+    // Toggle add form
+    addToggle.addEventListener('click', () => {
+      const isHidden = getComputedStyle(addContainer).display === 'none';
+      addContainer.style.display = isHidden ? 'block' : 'none';
+      if(isHidden) linkText.focus();
+    });
+
+    // Floating clear button
+    clearFloat.addEventListener('click', () => {
+      if(!confirm('Clear the entire list?')) return;
+      items = [];
+      save();
+      render();
+    });
+
+    // Initial render
+    render();
+  </script>
+</body>
+</html>
