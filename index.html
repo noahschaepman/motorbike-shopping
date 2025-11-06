@@ -3,11 +3,14 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Simple Link List</title>
+  <title>Multi-List Link Manager</title>
   <style>
     :root{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial;}
     body{max-width:820px;margin:28px auto;padding:18px;background:#f7f7f8;border-radius:10px;position:relative;}
     h1{margin:0 0 14px;font-size:22px}
+    #tabs{display:flex;gap:6px;margin-bottom:12px;}
+    .tab{padding:6px 12px;background:#ccc;border-radius:6px;cursor:pointer;}
+    .tab.active{background:#111;color:#fff;}
     #addContainer{display:none;background:#fff;padding:14px;border-radius:10px;margin-bottom:16px;box-shadow:0 2px 6px rgba(0,0,0,0.08)}
     label{display:block;font-size:13px;margin-bottom:6px}
     .field{margin-bottom:12px}
@@ -18,24 +21,30 @@
     li{margin:8px 0;padding:8px;background:#fff;border-radius:8px;display:flex;justify-content:space-between;align-items:center}
     .meta{font-size:13px;color:#666}
     .actions button{margin-left:6px;background:#e0e0e0;color:#000;padding:6px 8px;border-radius:6px}
-    footer{margin-top:18px;font-size:13px;color:#555}
-    /* floating clear button bottom-right */
-    #clearFloat{position:fixed;right:18px;bottom:18px;padding:10px 12px;border-radius:8px;background:#b00;color:#fff;border:none;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,0.12)}
+    #clearFloat,#shareBtn{position:fixed;right:18px;padding:10px 12px;border-radius:8px;color:#fff;border:none;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,0.12)}
+    #clearFloat{bottom:18px;background:#b00;}
+    #shareBtn{bottom:70px;background:#0073e6;}
   </style>
 </head>
 <body>
-  <h1>Make a list of links</h1>
+  <h1>Multi-List Link Manager</h1>
+
+  <div id="tabs"></div>
 
   <button id="addToggle" type="button">+</button>
 
   <div id="addContainer">
     <div class="field">
+      <label for="listName">List Name</label>
+      <input id="listName" type="text" />
+    </div>
+    <div class="field">
       <label for="linkText">Link text</label>
-      <input id="linkText" type="text" required />
+      <input id="linkText" type="text" />
     </div>
     <div class="field">
       <label for="linkUrl">URL</label>
-      <input id="linkUrl" type="text" required />
+      <input id="linkUrl" type="text" />
     </div>
     <div class="field">
       <label for="description">Description (optional)</label>
@@ -52,11 +61,13 @@
   <footer>Saved locally in your browser.</footer>
 
   <button id="clearFloat" type="button">Clear list</button>
+  <button id="shareBtn" type="button">Share</button>
 
   <script>
-    // Elements
+    const tabsEl = document.getElementById('tabs');
     const addToggle = document.getElementById('addToggle');
     const addContainer = document.getElementById('addContainer');
+    const listNameInput = document.getElementById('listName');
     const linkText = document.getElementById('linkText');
     const linkUrl = document.getElementById('linkUrl');
     const description = document.getElementById('description');
@@ -64,12 +75,12 @@
     const cancelAdd = document.getElementById('cancelAdd');
     const listEl = document.getElementById('list');
     const clearFloat = document.getElementById('clearFloat');
-    const storageKey = 'simpleLinkList_v1';
+    const shareBtn = document.getElementById('shareBtn');
 
-    // Data
-    let items = JSON.parse(localStorage.getItem(storageKey) || '[]');
+    let data = JSON.parse(localStorage.getItem('multiLists') || '{}');
+    let currentList = null;
+    let readOnly = false;
 
-    // Helpers
     function normalizeUrl(url){
       url = url.trim();
       if(!url) return '';
@@ -77,176 +88,102 @@
       return url;
     }
 
-    function save(){
-      localStorage.setItem(storageKey, JSON.stringify(items));
+    function saveData(){
+      localStorage.setItem('multiLists', JSON.stringify(data));
     }
 
-    // Render list
-    function render(){
+    function renderTabs(){
+      tabsEl.innerHTML = '';
+      Object.keys(data).forEach(name => {
+        const tab = document.createElement('div');
+        tab.className = 'tab' + (name===currentList?' active':'');
+        tab.textContent = name;
+        tab.addEventListener('click', () => {
+          if(readOnly) return;
+          currentList = name;
+          renderTabs();
+          renderList();
+        });
+        tabsEl.appendChild(tab);
+      });
+    }
+
+    function renderList(){
       listEl.innerHTML = '';
-      if(items.length === 0){
-        const li = document.createElement('li');
-        li.textContent = 'Your list is empty. Add something using the + button.';
-        listEl.appendChild(li);
+      if(!currentList || !data[currentList] || data[currentList].length===0){
+        listEl.textContent = readOnly ? 'Shared list is empty.' : 'Your list is empty. Use + to add.';
         return;
       }
-
-      items.forEach((it, idx) => {
+      data[currentList].forEach((it, idx) => {
         const li = document.createElement('li');
-        li.dataset.index = idx;
-
         const left = document.createElement('div');
-        left.style.display = 'flex';
-        left.style.flexDirection = 'column';
-
+        left.style.display = 'flex'; left.style.flexDirection='column';
         const a = document.createElement('a');
-        a.href = it.url;
-        a.target = '_blank';
-        a.rel = 'noopener noreferrer';
-        a.textContent = it.text || it.url;
-        a.style.fontWeight = '600';
-        a.style.textDecoration = 'none';
-
-        const meta = document.createElement('div');
-        meta.className = 'meta';
-        meta.textContent = it.description || it.url;
-
-        left.appendChild(a);
-        left.appendChild(meta);
-
-        const actions = document.createElement('div');
-        actions.className = 'actions';
-
-        const editBtn = document.createElement('button');
-        editBtn.type = 'button';
-        editBtn.textContent = 'Edit';
-        editBtn.addEventListener('click', () => startEdit(Number(li.dataset.index)));
-
-        const delBtn = document.createElement('button');
-        delBtn.type = 'button';
-        delBtn.textContent = 'Delete';
-        delBtn.addEventListener('click', () => {
-          const index = Number(li.dataset.index);
-          if(Number.isFinite(index) && confirm('Delete this item?')){
-            items.splice(index,1);
-            save();
-            render();
-          }
-        });
-
-        actions.appendChild(editBtn);
-        actions.appendChild(delBtn);
+        a.href = it.url; a.textContent = it.text; a.target='_blank'; a.rel='noopener noreferrer';
+        a.style.fontWeight='600'; a.style.textDecoration='none';
+        const meta = document.createElement('div'); meta.className='meta'; meta.textContent = it.description || it.url;
+        left.appendChild(a); left.appendChild(meta);
 
         li.appendChild(left);
-        li.appendChild(actions);
+
+        if(!readOnly){
+          const actions = document.createElement('div'); actions.className='actions';
+          const delBtn = document.createElement('button'); delBtn.type='button'; delBtn.textContent='Delete';
+          delBtn.addEventListener('click',()=>{ data[currentList].splice(idx,1); saveData(); renderList(); });
+          actions.appendChild(delBtn);
+          li.appendChild(actions);
+        }
+
         listEl.appendChild(li);
       });
     }
 
-    function startEdit(index){
-      const it = items[index];
-      if(!it) return;
-      linkText.value = it.text;
-      linkUrl.value = it.url;
-      description.value = it.description || '';
-      addBtn.textContent = 'Save changes';
-      addBtn.dataset.editIndex = String(index);
-      addContainer.style.display = 'block';
-      linkText.focus();
+    function loadFromShare(){
+      const params = new URLSearchParams(location.search);
+      const list = params.get('list');
+      const itemsEncoded = params.get('s');
+      if(!list || !itemsEncoded) return;
+      try{
+        const sharedItems = JSON.parse(atob(itemsEncoded));
+        currentList = list;
+        data = {};
+        data[list] = sharedItems;
+        readOnly = true;
+        renderTabs();
+        renderList();
+      } catch(e){console.warn('Invalid shared data');}
     }
 
-    // Add / Save
-    addBtn.addEventListener('click', () => {
-      const text = linkText.value.trim();
-      const rawUrl = linkUrl.value.trim();
-      const desc = description.value.trim();
-      if(!text || !rawUrl){
-        alert('Link text and URL required');
-        return;
-      }
-      const url = normalizeUrl(rawUrl);
-      const entry = { text, url, description: desc };
-      const editIndex = addBtn.dataset.editIndex;
-      if(editIndex != null){
-        items[Number(editIndex)] = entry;
-        delete addBtn.dataset.editIndex;
-        addBtn.textContent = 'Add';
-      } else {
-        items.push(entry);
-      }
-      save();
-      render();
-      linkText.value = linkUrl.value = description.value = '';
-      addContainer.style.display = 'none';
+    addBtn.addEventListener('click',()=>{
+      const text=linkText.value.trim(), rawUrl=linkUrl.value.trim(), desc=description.value.trim(), name=listNameInput.value.trim()||'My List';
+      if(!text||!rawUrl) return alert('Link text and URL required');
+      const url=normalizeUrl(rawUrl);
+      if(!data[name]) data[name]=[];
+      currentList=name;
+      data[name].push({text,url,description:desc});
+      saveData();
+      renderTabs(); renderList();
+      linkText.value=linkUrl.value=description.value=listNameInput.value='';
+      addContainer.style.display='none';
     });
 
-    // Cancel
-    cancelAdd.addEventListener('click', () => {
-      linkText.value = linkUrl.value = description.value = '';
-      delete addBtn.dataset.editIndex;
-      addBtn.textContent = 'Add';
-      addContainer.style.display = 'none';
+    cancelAdd.addEventListener('click',()=>{linkText.value=linkUrl.value=description.value=listNameInput.value=''; addContainer.style.display='none';});
+
+    addToggle.addEventListener('click',()=>{const isHidden=getComputedStyle(addContainer).display==='none'; addContainer.style.display=isHidden?'block':'none'; if(isHidden) linkText.focus();});
+
+    clearFloat.addEventListener('click',()=>{if(readOnly) return; if(!currentList) return; if(confirm('Clear this list?')){data[currentList]=[]; saveData(); renderList();}});
+
+    shareBtn.addEventListener('click',()=>{
+      if(!currentList) return;
+      const encoded=btoa(JSON.stringify(data[currentList]));
+      const base=location.origin+location.pathname;
+      const url=base+'?list='+encodeURIComponent(currentList)+'&s='+encoded;
+      navigator.clipboard.writeText(url).then(()=>alert('Share link copied!'));
     });
 
-    // Toggle add form
-    addToggle.addEventListener('click', () => {
-      const isHidden = getComputedStyle(addContainer).display === 'none';
-      addContainer.style.display = isHidden ? 'block' : 'none';
-      if(isHidden) linkText.focus();
-    });
-
-    // Floating clear button
-    clearFloat.addEventListener('click', () => {
-      if(!confirm('Clear the entire list?')) return;
-      items = [];
-      save();
-      render();
-    });
-
-    // Shareable URL support
-function loadFromShare(){
-  const params = new URLSearchParams(location.search);
-  const data = params.get('s');
-  if(!data) return;
-  try{
-    const decoded = JSON.parse(atob(data));
-    if(Array.isArray(decoded)){
-      items = decoded;
-      save();
-    }
-  } catch(e){ console.warn('Invalid shared data'); }
-}
-
-// Create share link
-function getShareURL(){
-  const encoded = btoa(JSON.stringify(items));
-  const base = location.origin + location.pathname;
-  return base + '?s=' + encoded;
-}
-
-// Add Share Button
-const shareBtn = document.createElement('button');
-shareBtn.textContent = 'Share';
-shareBtn.style.position = 'fixed';
-shareBtn.style.right = '18px';
-shareBtn.style.bottom = '70px';
-shareBtn.style.padding = '10px 12px';
-shareBtn.style.borderRadius = '8px';
-shareBtn.style.background = '#0073e6';
-shareBtn.style.color = '#fff';
-shareBtn.style.cursor = 'pointer';
-shareBtn.style.boxShadow = '0 6px 18px rgba(0,0,0,0.12)';
-shareBtn.addEventListener('click', () => {
-  const url = getShareURL();
-  navigator.clipboard.writeText(url).then(() => {
-    alert('Share link copied!');
-  });
-});
-document.body.appendChild(shareBtn);
-
-// Initial run
-loadFromShare();
-render();
+    loadFromShare();
+    renderTabs();
+    renderList();
   </script>
 </body>
 </html>
