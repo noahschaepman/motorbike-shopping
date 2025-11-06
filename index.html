@@ -203,8 +203,50 @@
       render();
     });
 
-    // Initial render
-    render();
+    // Shareable URL support
+function loadFromShare(){
+  const params = new URLSearchParams(location.search);
+  const data = params.get('s');
+  if(!data) return;
+  try{
+    const decoded = JSON.parse(atob(data));
+    if(Array.isArray(decoded)){
+      items = decoded;
+      save();
+    }
+  } catch(e){ console.warn('Invalid shared data'); }
+}
+
+// Create share link
+function getShareURL(){
+  const encoded = btoa(JSON.stringify(items));
+  const base = location.origin + location.pathname;
+  return base + '?s=' + encoded;
+}
+
+// Add Share Button
+const shareBtn = document.createElement('button');
+shareBtn.textContent = 'Share';
+shareBtn.style.position = 'fixed';
+shareBtn.style.right = '18px';
+shareBtn.style.bottom = '70px';
+shareBtn.style.padding = '10px 12px';
+shareBtn.style.borderRadius = '8px';
+shareBtn.style.background = '#0073e6';
+shareBtn.style.color = '#fff';
+shareBtn.style.cursor = 'pointer';
+shareBtn.style.boxShadow = '0 6px 18px rgba(0,0,0,0.12)';
+shareBtn.addEventListener('click', () => {
+  const url = getShareURL();
+  navigator.clipboard.writeText(url).then(() => {
+    alert('Share link copied!');
+  });
+});
+document.body.appendChild(shareBtn);
+
+// Initial run
+loadFromShare();
+render();
   </script>
 </body>
 </html>
